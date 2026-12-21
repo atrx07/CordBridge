@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation("androidx.datastore:datastore-preferences:1.0.0")
     // TODO: Add implementation(files("libs/discord_partner_sdk.aar")) after the
     // Discord SDK package is available and its Android structure has been inspected.
     testImplementation(libs.junit)
