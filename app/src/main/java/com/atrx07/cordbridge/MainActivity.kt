@@ -1,5 +1,7 @@
 package com.atrx07.cordbridge
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -27,13 +29,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.atrx07.cordbridge.ui.theme.CordBridgeTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -64,31 +69,89 @@ private val debugActions = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private val logLines = mutableStateListOf<String>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        if (logLines.isEmpty()) {
+            logLines.add("Ready. Discord Application ID: ${BuildConfig.DISCORD_APPLICATION_ID}")
+        }
+        handleIntent(intent)
+
         setContent {
             CordBridgeTheme(darkTheme = true, dynamicColor = false) {
-                val logLines = remember {
-                    mutableStateListOf(
-                        "Ready. Discord Application ID: ${BuildConfig.DISCORD_APPLICATION_ID}"
-                    )
-                }
-
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     DebugBridgeScreen(
                         contentPadding = innerPadding,
                         logLines = logLines,
                         onRunAction = { action ->
-                            val result = runCatching { runBridgeAction(action.id) }
-                                .getOrElse { throwableToJson(it) }
-                            logLines.add(0, "${timestamp()}  ${action.label}\n$result")
+                            lifecycleScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { runBridgeAction(action.id) }
+                                        .getOrElse { throwableToJson(it) }
+                                }
+                                logLines.add(0, "${timestamp()}  ${action.label}\n$result")
+                            }
                         },
                         onClearLog = { logLines.clear() }
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "discord-${BuildConfig.DISCORD_APPLICATION_ID}") {
+            val parsed = parseDeepLink(data)
+            logLines.add(0, "${timestamp()}  Deep link received: $data\n$parsed")
+        }
+    }
+}
+
+internal fun parseDeepLink(uri: Uri): String = parseDeepLinkUriString(uri.toString())
+
+internal fun parseDeepLinkUriString(uriString: String): String {
+    val queryStart = uriString.indexOf('?')
+    val queryParams = if (queryStart != -1 && queryStart < uriString.length - 1) {
+        uriString.substring(queryStart + 1)
+            .split('&')
+            .mapNotNull { pair ->
+                val eq = pair.indexOf('=')
+                if (eq != -1) {
+                    val key = pair.substring(0, eq)
+                    val rawValue = pair.substring(eq + 1)
+                    val value = runCatching {
+                        java.net.URLDecoder.decode(rawValue, "UTF-8")
+                    }.getOrDefault(rawValue)
+                    key to value
+                } else null
+            }.toMap()
+    } else emptyMap()
+
+    val code = queryParams["code"]
+    val state = queryParams["state"]
+    val error = queryParams["error"]
+    val errorDescription = queryParams["error_description"]
+
+    return when {
+        error != null -> {
+            val msg = errorDescription ?: error
+            """{"ok":false,"code":"auth_error","uri":"${uriString.escapeJson()}","error":"${error.escapeJson()}","message":"${msg.escapeJson()}"}"""
+        }
+        code != null -> {
+            """{"ok":true,"code":"auth_code_received","uri":"${uriString.escapeJson()}","auth_code":"${code.escapeJson()}","state":"${(state ?: "").escapeJson()}"}"""
+        }
+        else -> {
+            """{"ok":true,"code":"deep_link_received","uri":"${uriString.escapeJson()}"}"""
         }
     }
 }
@@ -224,13 +287,13 @@ private fun LogOutput(
 
 private fun runBridgeAction(actionId: String): String {
     return when (actionId) {
-        ACTION_TEST -> DiscordNativeBridge.testNativeBridge()
-        ACTION_INITIALIZE -> DiscordNativeBridge.initializeDiscordSdk(BuildConfig.DISCORD_APPLICATION_ID)
-        ACTION_LOGIN -> DiscordNativeBridge.startDiscordLogin()
-        ACTION_CONNECT -> DiscordNativeBridge.connectDiscordSdk()
-        ACTION_SET_PRESENCE -> DiscordNativeBridge.setTestRichPresence()
-        ACTION_CLEAR_PRESENCE -> DiscordNativeBridge.clearRichPresence()
-        ACTION_RUN_CALLBACKS -> DiscordNativeBridge.runCallbacks()
+        ACTION_TEST -> DiscordNativeBridge.testBridge()
+        ACTION_INITIALIZE -> DiscordNativeBridge.initialize(BuildConfig.DISCORD_APPLICATION_ID)
+        ACTION_LOGIN -> DiscordNativeBridge.startLogin()
+        ACTION_CONNECT -> DiscordNativeBridge.connect()
+        ACTION_SET_PRESENCE -> DiscordNativeBridge.setTestPresence()
+        ACTION_CLEAR_PRESENCE -> DiscordNativeBridge.clearPresence()
+        ACTION_RUN_CALLBACKS -> DiscordNativeBridge.callbacks()
         else -> """{"ok":false,"code":"unknown_action","message":"Unknown debug action."}"""
     }
 }
@@ -240,7 +303,7 @@ private fun throwableToJson(throwable: Throwable): String {
     return """{"ok":false,"code":"bridge_exception","message":"${message.escapeJson()}"}"""
 }
 
-private fun String.escapeJson(): String =
+internal fun String.escapeJson(): String =
     replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
 
 private fun timestamp(): String = LocalTime.now().format(timeFormatter)

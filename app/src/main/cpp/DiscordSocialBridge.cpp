@@ -1,5 +1,7 @@
 #include "DiscordSocialBridge.h"
+#include "JniHelpers.h"
 
+#include <iomanip>
 #include <sstream>
 
 namespace {
@@ -7,7 +9,7 @@ namespace {
 std::string escapeJson(const std::string& value) {
     std::ostringstream escaped;
 
-    for (const char ch : value) {
+    for (const unsigned char ch : value) {
         switch (ch) {
             case '"':
                 escaped << "\\\"";
@@ -31,7 +33,13 @@ std::string escapeJson(const std::string& value) {
                 escaped << "\\t";
                 break;
             default:
-                escaped << ch;
+                if (ch < 0x20) {
+                    escaped << "\\u"
+                            << std::hex << std::setw(4) << std::setfill('0')
+                            << static_cast<int>(ch);
+                } else {
+                    escaped << static_cast<char>(ch);
+                }
                 break;
         }
     }
@@ -49,7 +57,9 @@ BridgeResult sdkNotWired(const std::string& action) {
 
 } // namespace
 
-BridgeResult DiscordSocialBridge::testNativeBridge() const {
+BridgeResult DiscordSocialBridge::testNativeBridge() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    LOGI("testNativeBridge called");
     return {
         true,
         "native_bridge_ready",
@@ -58,6 +68,8 @@ BridgeResult DiscordSocialBridge::testNativeBridge() const {
 }
 
 BridgeResult DiscordSocialBridge::initialize(const std::string& applicationId) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    LOGI("initialize called with appId: %s", applicationId.c_str());
     if (applicationId.empty()) {
         return {
             false,
@@ -66,6 +78,9 @@ BridgeResult DiscordSocialBridge::initialize(const std::string& applicationId) {
         };
     }
 
+    applicationId_ = applicationId;
+    initialized_ = true;
+
     return {
         false,
         "discord_sdk_not_wired",
@@ -73,23 +88,32 @@ BridgeResult DiscordSocialBridge::initialize(const std::string& applicationId) {
     };
 }
 
-BridgeResult DiscordSocialBridge::startAuthorization() const {
+BridgeResult DiscordSocialBridge::startAuthorization() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    LOGI("startAuthorization called");
     return sdkNotWired("Discord login");
 }
 
-BridgeResult DiscordSocialBridge::connect() const {
+BridgeResult DiscordSocialBridge::connect() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    LOGI("connect called");
     return sdkNotWired("Discord SDK connect");
 }
 
-BridgeResult DiscordSocialBridge::setTestRichPresence() const {
+BridgeResult DiscordSocialBridge::setTestRichPresence() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    LOGI("setTestRichPresence called");
     return sdkNotWired("Set test Rich Presence");
 }
 
-BridgeResult DiscordSocialBridge::clearPresence() const {
+BridgeResult DiscordSocialBridge::clearPresence() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    LOGI("clearPresence called");
     return sdkNotWired("Clear Rich Presence");
 }
 
-BridgeResult DiscordSocialBridge::runCallbacks() const {
+BridgeResult DiscordSocialBridge::runCallbacks() {
+    std::lock_guard<std::mutex> lock(mutex_);
     return {
         true,
         "callbacks_idle",

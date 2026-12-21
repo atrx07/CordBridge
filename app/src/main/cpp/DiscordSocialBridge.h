@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <string>
 
 struct BridgeResult {
@@ -10,13 +11,18 @@ struct BridgeResult {
 
 class DiscordSocialBridge {
 public:
-    BridgeResult testNativeBridge() const;
+    BridgeResult testNativeBridge();
     BridgeResult initialize(const std::string& applicationId);
-    BridgeResult startAuthorization() const;
-    BridgeResult connect() const;
-    BridgeResult setTestRichPresence() const;
-    BridgeResult clearPresence() const;
-    BridgeResult runCallbacks() const;
+    BridgeResult startAuthorization();
+    BridgeResult connect();
+    BridgeResult setTestRichPresence();
+    BridgeResult clearPresence();
+    BridgeResult runCallbacks();
+
+private:
+    mutable std::mutex mutex_;
+    std::string applicationId_;
+    bool initialized_{false};
 };
 
 std::string toJson(const BridgeResult& result);
