@@ -11,11 +11,28 @@ import com.atrx07.cordbridge.data.PresetStore
 import com.atrx07.cordbridge.ui.PresenceViewModel
 import com.atrx07.cordbridge.ui.screens.HomeScreen
 import com.atrx07.cordbridge.ui.theme.CordBridgeTheme
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.atrx07.cordbridge.service.PresenceService
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: PresenceViewModel by viewModels {
         PresenceViewModel.Factory(PresetStore(applicationContext))
+    }
+
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        if (isGranted) {
+            PresenceService.start(this)
+        } else {
+            Toast.makeText(this, "Notification permission is required for background presence.", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,9 +43,36 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CordBridgeTheme(darkTheme = true, dynamicColor = false) {
-                HomeScreen(viewModel = viewModel)
+                HomeScreen(
+                    viewModel = viewModel,
+                    onApplyClick = { startPresenceService() },
+                    onClearClick = { stopPresenceService() }
+                )
             }
         }
+    }
+
+    private fun startPresenceService() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            when {
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED -> {
+                    PresenceService.start(this)
+                }
+                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) -> {
+                    // In a real app, explain why we need this before asking
+                    requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                else -> {
+                    requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        } else {
+            PresenceService.start(this)
+        }
+    }
+
+    private fun stopPresenceService() {
+        PresenceService.stop(this)
     }
 
     override fun onNewIntent(intent: Intent) {

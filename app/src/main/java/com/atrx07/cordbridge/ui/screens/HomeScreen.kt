@@ -22,7 +22,11 @@ import com.atrx07.cordbridge.ui.PresenceViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(viewModel: PresenceViewModel) {
+fun HomeScreen(
+    viewModel: PresenceViewModel,
+    onApplyClick: () -> Unit,
+    onClearClick: () -> Unit
+) {
     val selectedPreset by viewModel.selectedPreset.collectAsState()
     val editedDetails by viewModel.editedDetails.collectAsState()
     val editedState by viewModel.editedState.collectAsState()
@@ -61,8 +65,14 @@ fun HomeScreen(viewModel: PresenceViewModel) {
             )
 
             ActionButtons(
-                onApply = viewModel::applyPresence,
-                onClear = viewModel::clearPresence
+                onApply = {
+                    viewModel.applyPresence()
+                    onApplyClick()
+                },
+                onClear = {
+                    viewModel.clearPresence()
+                    onClearClick()
+                }
             )
         }
     }
