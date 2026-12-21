@@ -113,6 +113,8 @@ class MainActivity : ComponentActivity() {
         if (data.scheme == "discord-${BuildConfig.DISCORD_APPLICATION_ID}") {
             val parsed = parseDeepLink(data)
             logLines.add(0, "${timestamp()}  Deep link received: $data\n$parsed")
+            // Clear the intent data so it's not re-processed on configuration changes
+            setIntent(intent.apply { setData(null) })
         }
     }
 }
@@ -133,7 +135,9 @@ internal fun parseDeepLinkUriString(uriString: String): String {
                         java.net.URLDecoder.decode(rawValue, "UTF-8")
                     }.getOrDefault(rawValue)
                     key to value
-                } else null
+                } else {
+                    pair to ""
+                }
             }.toMap()
     } else emptyMap()
 

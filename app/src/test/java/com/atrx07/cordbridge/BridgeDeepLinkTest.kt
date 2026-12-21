@@ -38,6 +38,17 @@ class BridgeDeepLinkTest {
     }
 
     @Test
+    fun testParseDeepLink_withValuelessParams() {
+        val uri = "discord-1542825640648577048:/authorize/callback?code=abc&state"
+        val result = parseDeepLinkUriString(uri)
+
+        assertTrue(result.contains(""""ok":true"""))
+        assertTrue(result.contains(""""code":"auth_code_received""""))
+        assertTrue(result.contains(""""auth_code":"abc""""))
+        assertTrue(result.contains(""""state":"""""))
+    }
+
+    @Test
     fun testStringEscapeJson() {
         val raw = "Hello \"world\"\nwith\\path"
         val escaped = raw.escapeJson()
